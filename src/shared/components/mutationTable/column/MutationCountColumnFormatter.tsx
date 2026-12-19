@@ -37,13 +37,14 @@ export default class MutationCountColumnFormatter {
         mutationCountCache?: MutationCountCache
     ): number | null {
         let ret: number | null = null;
-        if (mutationCountCache) {
+        if (mutationCountCache && d.length > 0) {
             const cacheDatum = mutationCountCache.get({
                 sampleId: d[0].sampleId,
                 studyId: d[0].studyId,
             });
             if (cacheDatum && cacheDatum.data) {
-                ret = parseInt(cacheDatum.data.value);
+                const parsed = parseInt(cacheDatum.data.value, 10);
+                ret = Number.isNaN(parsed) ? null : parsed;
             } else {
                 ret = null;
             }
@@ -62,6 +63,6 @@ export default class MutationCountColumnFormatter {
             mutationCountCache
         );
 
-        return sortValue ? `${sortValue}` : '';
+        return sortValue !== null ? `${sortValue}` : '';
     }
 }

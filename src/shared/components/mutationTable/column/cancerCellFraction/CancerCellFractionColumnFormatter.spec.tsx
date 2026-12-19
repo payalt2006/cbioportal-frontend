@@ -106,4 +106,16 @@ describe('CancerCellFractionColumnFormatter', () => {
             validMultiSampleCCFColumn.find('DefaultTooltip')
         ).to.have.lengthOf(1);
     });
+
+    it('returns null for missing CCF and preserves numeric precision in sortBy', () => {
+        const sortBy = getDefaultCancerCellFractionColumnDefinition().sortBy;
+        expect(
+            sortBy([
+                createMutationWithoutASCN(),
+                createMutationWithoutCCF(),
+                createMutation('S003', 0),
+                createMutation('S004', 0.754),
+            ])
+        ).to.deep.equal([null, null, 0, 0.754]);
+    });
 });

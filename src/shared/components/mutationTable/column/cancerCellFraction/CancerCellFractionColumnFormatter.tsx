@@ -20,6 +20,12 @@ export function getCancerCellFractionValue(mutation: Mutation): string {
         : '';
 }
 
+export function getCancerCellFraction(mutation: Mutation): number | null {
+    return hasASCNProperty(mutation, 'ccfExpectedCopies')
+        ? mutation.alleleSpecificCopyNumber.ccfExpectedCopies
+        : null;
+}
+
 export const getDefaultCancerCellFractionColumnDefinition = (
     sampleIds?: string[],
     sampleManager?: SampleManager | null
@@ -44,7 +50,7 @@ export const getDefaultCancerCellFractionColumnDefinition = (
                 sampleIds ? sampleIds : d.length > 0 ? [d[0].sampleId] : [],
                 sampleManager
             ),
-        sortBy: (d: Mutation[]) => d.map(m => +getCancerCellFractionValue(m)),
+        sortBy: (d: Mutation[]) => d.map(getCancerCellFraction),
         download: (d: Mutation[]) =>
             CancerCellFractionColumnFormatter.getCancerCellFractionDownload(d),
         visible: false,

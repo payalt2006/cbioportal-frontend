@@ -1,10 +1,10 @@
 export function calculateQValues(pValuesInIncreasingOrder: number[]): number[] {
-    let cachedElement: number;
+    let cachedElement: number | undefined;
     const dataLength = pValuesInIncreasingOrder.length;
-    const reversedQValues = pValuesInIncreasingOrder
+    const reversedQValues = [...pValuesInIncreasingOrder]
         .reverse()
         .map((currentElement, index) => {
-            if (cachedElement) {
+            if (cachedElement !== undefined) {
                 const calculatedValue = Math.min(
                     cachedElement,
                     (currentElement * dataLength) / (dataLength - index)

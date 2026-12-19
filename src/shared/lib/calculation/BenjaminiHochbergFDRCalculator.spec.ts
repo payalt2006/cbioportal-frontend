@@ -76,4 +76,23 @@ describe('#calculateQValue()', () => {
             'massive q value'
         );
     });
+
+    it('does not mutate the input array', () => {
+        const arg = [0.01, 0.05, 0.2];
+        const snapshot = [...arg];
+        calculateQValues(arg);
+        assert.deepEqual(arg, snapshot, 'input array preserved');
+    });
+
+    it('keeps monotonicity when a cached value is 0', () => {
+        assert.deepEqual(
+            calculateQValues([0.01, 0]),
+            [0, 0],
+            'zero cachedElement floor'
+        );
+    });
+
+    it('returns an empty array for empty input', () => {
+        assert.deepEqual(calculateQValues([]), [], 'empty input');
+    });
 });

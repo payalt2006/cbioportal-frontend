@@ -1072,10 +1072,15 @@ export function getAlterationData(
         ? oql.list.map(({ gene }) => gene)
         : [oql.gene];
     const dataByCase = caseData.cases;
+    // Only the altered patients are counted below, so there is no need to
+    // create track data for the patients without any alterations.
+    const patientsWithData = patients.filter(
+        patient => !_.isEmpty(dataByCase.patients[patient.uniquePatientKey])
+    );
     const data = makeGeneticTrackData(
         dataByCase.patients,
         geneSymbolArray,
-        patients as Patient[],
+        patientsWithData as Patient[],
         coverageInformation,
         selectedMolecularProfiles
     );

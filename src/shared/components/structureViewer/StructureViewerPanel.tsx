@@ -189,6 +189,9 @@ export default class StructureViewerPanel extends React.Component<
     private _dragPanelRef: HTMLDivElement | null = null;
     private _externalSelectionReactionDisposer: IReactionDisposer | undefined;
     private _structureSourceReactionDisposer: IReactionDisposer | undefined;
+    // Set once the user picks a source in the dropdown, so a later uniprotId
+    // change doesn't override their choice with the default.
+    private structureSourceChosenByUser: boolean = false;
 
     constructor(props: IStructureViewerPanelProps) {
         super(props);
@@ -293,8 +296,32 @@ export default class StructureViewerPanel extends React.Component<
 
     public componentDidUpdate(prevProps: IStructureViewerPanelProps) {
         if (prevProps.uniprotId !== this.props.uniprotId) {
+            // The panel can mount before uniprotId has loaded (e.g. the 3D
+            // track is already on when switching gene tabs), which resolves
+            // the source to PDB; re-resolve so it defaults to AlphaFold.
+            if (!this.structureSourceChosenByUser) {
+                this.applyStructureSource(
+                    StructureViewerPanel.resolveInitialStructureSource(
+                        this.props
+                    )
+                );
+            }
             this.loadAlphaFoldPanelData();
         }
+    }
+
+    @action
+    private applyStructureSource(source: StructureSource) {
+        if (source === this.structureSource) {
+            return;
+        }
+        this.structureSource = source;
+        this.structureLoadStatus = 'idle';
+        this.structureLoadError = null;
+        this.selectedMutationLabel = null;
+        this.selectedMutationLabels = [];
+        this.pinnedResidue = null;
+        this.paeFocusCell = null;
     }
 
     private static resolveInitialStructureSource(
@@ -1642,16 +1669,10 @@ export default class StructureViewerPanel extends React.Component<
     private handleStructureSourceChange(
         evt: React.FormEvent<HTMLSelectElement>
     ) {
-        this.structureSource = parseInt(
-            (evt.target as HTMLSelectElement).value,
-            10
+        this.structureSourceChosenByUser = true;
+        this.applyStructureSource(
+            parseInt((evt.target as HTMLSelectElement).value, 10)
         );
-        this.structureLoadStatus = 'idle';
-        this.structureLoadError = null;
-        this.selectedMutationLabel = null;
-        this.selectedMutationLabels = [];
-        this.pinnedResidue = null;
-        this.paeFocusCell = null;
 
         if (this.structureSource === StructureSource.PDB) {
             if (this.proteinColor === ProteinColor.PLDDT) {

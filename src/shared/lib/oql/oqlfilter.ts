@@ -1047,6 +1047,38 @@ function isDatumWantedByOQLEXPOrPROTCommand<T>(
     }
 }
 
+/**
+ * The genes a datum can match in an OQL line, as compared by isDatumWantedByOQLLine.
+ * Structural variants have up to two genes, any other datum has one.
+ */
+function getGenesForOQLMatching(
+    datum: Datum,
+    accessors: AccessorsForOqlFilter
+): string[] {
+    const gene: string | string[] | undefined = accessors.gene(datum);
+    return gene instanceof Array
+        ? _.uniq(_.compact(gene))
+        : _.compact([gene?.toUpperCase()]);
+}
+
+function groupByGene<T>(
+    items: T[],
+    getGenes: (item: T) => string[]
+): Map<string, T[]> {
+    const itemsByGene = new Map<string, T[]>();
+    items.forEach(item => {
+        getGenes(item).forEach(gene => {
+            const itemsForGene = itemsByGene.get(gene);
+            if (itemsForGene) {
+                itemsForGene.push(item);
+            } else {
+                itemsByGene.set(gene, [item]);
+            }
+        });
+    });
+    return itemsByGene;
+}
+
 function filterData<T extends Datum>(
     oql_query: string,
     data: Datum[],
@@ -1117,13 +1149,18 @@ function filterData<T extends Datum>(
         }))
     );
 
+    // A line can only want data of its own gene, so we group by gene first
+    // instead of checking every datum against every line.
     if (opt_by_oql_line) {
+        const dataByGene = groupByGene(data, datum =>
+            getGenesForOQLMatching(datum, accessors)
+        );
         return parsed_query.map(
             applyToGeneLines((query_line: SingleGeneQuery) => ({
                 gene: query_line.gene,
                 parsed_oql_line: query_line,
                 oql_line: unparseOQLQueryLine(query_line),
-                data: data.filter(datum => {
+                data: (dataByGene.get(query_line.gene) || []).filter(datum => {
                     return isDatumWantedByOQLLine(
                         query_line,
                         datum,
@@ -1134,9 +1171,19 @@ function filterData<T extends Datum>(
             }))
         );
     } else {
-        return data.filter(function(datum) {
-            return isDatumWantedByOQL(parsed_query, datum, accessors);
-        });
+        const linesByGene = groupByGene(
+            parsed_query as SingleGeneQuery[],
+            line => [line.gene]
+        );
+        return data.filter(datum =>
+            getGenesForOQLMatching(datum, accessors).some(gene =>
+                isDatumWantedByOQL(
+                    linesByGene.get(gene) || [],
+                    datum,
+                    accessors
+                )
+            )
+        );
     }
 }
 

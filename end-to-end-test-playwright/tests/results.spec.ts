@@ -215,7 +215,9 @@ test.describe('Cancer Type Summary Bar Chart', () => {
 });
 
 test.describe('Mutations Tab', () => {
-    test('3D structure visualizer populates PDB info properly', async ({
+    // Skipped: depends on the G2S server (g2s.genomenexus.org), which is down
+    // indefinitely. See https://github.com/cBioPortal/cbioportal/issues/12644
+    test.skip('3D structure visualizer populates PDB info properly', async ({
         browser,
     }) => {
         const page = await browser.newPage();

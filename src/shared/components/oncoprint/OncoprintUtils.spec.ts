@@ -1,5 +1,6 @@
 import {
     alterationInfoForCaseAggregatedDataByOQLLine,
+    getAlterationData,
     commonPrefixLength,
     makeGeneticTrackWith,
     percentAltered,
@@ -562,6 +563,89 @@ describe('OncoprintUtils', () => {
             // then
             assert.equal(track.labelColor, 'grey');
             assert.equal(track.label, '  KRAS');
+        });
+    });
+
+    describe('getAlterationData', () => {
+        const patients = ['P1', 'P2', 'P3', 'P4', 'P5'].map(id => ({
+            patientId: id,
+            studyId: 'study',
+            uniquePatientKey: id,
+        }));
+        const coverageInformation = {
+            samples: {},
+            patients: _.mapValues(
+                _.keyBy(patients, p => p.uniquePatientKey),
+                () => ({
+                    byGene: {},
+                    allGenes: [],
+                    notProfiledByGene: {},
+                    notProfiledAllGenes: [],
+                })
+            ),
+        };
+        const datum = {
+            molecularProfileAlterationType: 'COPY_NUMBER_ALTERATION',
+            value: 2,
+        };
+        // P4 is altered, but not sequenced
+        const sequencedPatients = {
+            PTEN: ['P1', 'P2', 'P3'],
+            EGFR: ['P1', 'P5'],
+        };
+        const getData = (cases: any, oql: any, isQueriedGene = true) =>
+            getAlterationData(
+                [],
+                patients,
+                coverageInformation,
+                {},
+                sequencedPatients,
+                [],
+                { cases: { samples: {}, patients: cases }, oql } as any,
+                isQueriedGene,
+                [{ hugoGeneSymbol: 'PTEN' }] as any[]
+            );
+
+        it('counts altered patients and includes unaltered ones in the percentage', () => {
+            assert.deepEqual(
+                getData(
+                    { P1: [datum, datum], P2: [], P3: [], P4: [datum] },
+                    { gene: 'PTEN' }
+                ),
+                {
+                    gene: 'PTEN',
+                    altered: 2,
+                    sequenced: 3,
+                    percentAltered: '33%',
+                }
+            );
+        });
+
+        it('returns zero if no patient is altered', () => {
+            assert.deepEqual(getData({ P1: [], P2: [] }, { gene: 'PTEN' }), {
+                gene: 'PTEN',
+                altered: 0,
+                sequenced: 3,
+                percentAltered: '0%',
+            });
+        });
+
+        it('supports merged tracks', () => {
+            const data = getData(
+                { P1: [datum], P2: [datum], P3: [], P5: [] },
+                {
+                    list: [{ gene: 'PTEN' }, { gene: 'EGFR' }],
+                }
+            );
+            assert.equal(data!.altered, 2);
+            assert.equal(data!.sequenced, 4);
+            assert.equal(data!.percentAltered, '50%');
+        });
+
+        it('skips query genes when asked for non-query genes', () => {
+            assert.isUndefined(
+                getData({ P1: [datum] }, { gene: 'PTEN' }, false)
+            );
         });
     });
 

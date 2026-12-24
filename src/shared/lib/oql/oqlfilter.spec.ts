@@ -830,6 +830,140 @@ describe('filterCBioPortalWebServiceDataByUnflattenedOQLLine', () => {
     });
 });
 
+describe('matching data to OQL lines by gene', () => {
+    const accessors = new AccessorsForOqlFilter([
+        {
+            molecularProfileId: 'cna',
+            molecularAlterationType: 'COPY_NUMBER_ALTERATION',
+            datatype: 'DISCRETE',
+        },
+        {
+            molecularProfileId: 'mrna',
+            molecularAlterationType: 'MRNA_EXPRESSION',
+            datatype: 'Z-SCORE',
+        },
+        {
+            molecularProfileId: 'sv',
+            molecularAlterationType: 'STRUCTURAL_VARIANT',
+            datatype: 'SV',
+        },
+    ] as MolecularProfile[]);
+
+    const cna = (id: string, hugoGeneSymbol: string, value: number) => ({
+        id,
+        value,
+        molecularProfileId: 'cna',
+        gene: { hugoGeneSymbol },
+    });
+    const mrna = (id: string, hugoGeneSymbol: string, value: number) => ({
+        id,
+        value,
+        molecularProfileId: 'mrna',
+        gene: { hugoGeneSymbol },
+    });
+    const sv = (
+        id: string,
+        site1HugoSymbol?: string,
+        site2HugoSymbol?: string
+    ) => ({
+        id,
+        molecularProfileId: 'sv',
+        svStatus: 'SOMATIC',
+        site1HugoSymbol,
+        site2HugoSymbol,
+    });
+
+    const makeData = () =>
+        [
+            cna('pten-del', 'PTEN', -2),
+            sv('egfr-pten', 'EGFR', 'PTEN'),
+            cna('egfr-amp', 'EGFR', 2),
+            sv('egfr-egfr', 'EGFR', 'EGFR'),
+            cna('tp53-del', 'TP53', -2),
+            cna('pten-amp', 'PTEN', 2),
+            sv('no-site1', undefined, 'PTEN'),
+            cna('lower-case', 'c9orf72', 2),
+        ] as any[];
+
+    const ids = (data: any[]) => data.map(d => d.id);
+    const byLine = (oql: string) =>
+        filterCBioPortalWebServiceDataByUnflattenedOQLLine(
+            oql,
+            makeData(),
+            accessors,
+            'AMP HOMDEL FUSION'
+        ) as any[];
+    const flat = (oql: string) =>
+        ids(
+            filterCBioPortalWebServiceData(
+                oql,
+                makeData(),
+                accessors,
+                'AMP HOMDEL FUSION'
+            )
+        );
+
+    it('assigns data to each line, in the original order and without duplicates', () => {
+        const [pten, egfr, other] = byLine('PTEN\nEGFR\nBRCA1');
+        assert.deepEqual(ids(pten.data), [
+            'pten-del',
+            'egfr-pten',
+            'pten-amp',
+            'no-site1',
+        ]);
+        assert.deepEqual(ids(egfr.data), [
+            'egfr-pten',
+            'egfr-amp',
+            'egfr-egfr',
+        ]);
+        assert.deepEqual(other.data, []);
+    });
+
+    it('assigns data to each line of a merged track', () => {
+        const [track, tp53] = byLine('["my track" PTEN: AMP; EGFR]\nTP53');
+        assert.deepEqual(
+            track.list.map((line: any) => ids(line.data)),
+            [['pten-amp'], ['egfr-pten', 'egfr-amp', 'egfr-egfr']]
+        );
+        assert.deepEqual(ids(tp53.data), ['tp53-del']);
+    });
+
+    it('returns data wanted by any line once and in the original order', () => {
+        assert.deepEqual(flat('EGFR\nPTEN: HOMDEL FUSION'), [
+            'pten-del',
+            'egfr-pten',
+            'egfr-amp',
+            'egfr-egfr',
+            'no-site1',
+        ]);
+    });
+
+    it('supports multiple lines for the same gene', () => {
+        assert.deepEqual(flat('PTEN: AMP\nPTEN: HOMDEL'), [
+            'pten-del',
+            'pten-amp',
+        ]);
+        assert.deepEqual(
+            byLine('PTEN: AMP\nPTEN: HOMDEL').map(line => ids(line.data)),
+            [['pten-amp'], ['pten-del']]
+        );
+    });
+
+    it('ignores the case of gene symbols', () => {
+        assert.deepEqual(flat('C9orf72'), ['lower-case']);
+        assert.deepEqual(ids(byLine('c9ORF72')[0].data), ['lower-case']);
+    });
+
+    it('sets the alteration subtype from the last matching line of the gene', () => {
+        const [datum] = filterCBioPortalWebServiceData(
+            'PTEN: EXP > 1\nEGFR: EXP > 1\nPTEN: EXP < 5',
+            [mrna('pten-exp', 'PTEN', 3)] as any[],
+            accessors
+        );
+        assert.equal(datum.alterationSubType, 'low');
+    });
+});
+
 describe('convertToGene1Gene2String', () => {
     it.each([
         [{ gene: 'A', alterations: [] }, ['A']],

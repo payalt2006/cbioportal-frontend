@@ -48,6 +48,26 @@ This repository contains the frontend code for cBioPortal, a comprehensive cance
 - Configuration: `src/config/`
 - Tests: Co-located with source files using `*.spec.ts` or `*.spec.tsx` extension
 
+### Keep Feature Code Out of Shared Code
+Shared code is code that many features run through:
+- page stores (`PatientViewPageStore`, `ResultsViewPageStore`, `StudyViewPageStore`)
+- page and tab containers (`PatientViewPageTabs`, `ResultsViewPage`, `StudyViewPage`)
+- app-wide stores and configuration (`AppStore`, `src/config/`)
+- `src/shared/`
+- the generic packages in `packages/`
+
+Be very careful about adding to it. A feature should add only two kinds of thing to shared code:
+- **Configuration:** a server config property, a flag, or an entry in a list that the shared code already reads.
+- **A reference:** an import, plus the one line that mounts the feature's component, creates its child store (see [Stores](#stores)) or calls its configure function.
+
+Everything else goes in the feature's own folder: data loading, state, rendering, and special cases.
+
+- **Use the extension point that already exists.** For example, each patient timeline customization is a `configure…Timeline(baseConfig: ITimelineConfig)` function, and `TimelineWrapper` calls it. To change the timeline, add another such function rather than a new mechanism.
+- **If no extension point fits, say so in the PR.** Don't add a second mechanism next to the first, and don't special-case the feature inside shared code. Adding a general extension point is a design change, and reviewers should see it as one.
+- **Don't branch on a feature in shared code.** Logic like `if (eventType === 'MY_EVENT')`, or checks for one study, resource or data type, belongs in the feature.
+- **Don't pass feature props through shared components** just to reach the feature's component. Let the feature's component read from its own store.
+- **Check the diff before opening the PR.** Most changed lines should be in the feature's folder. Any change to a shared file should be configuration or a reference.
+
 ## Development Workflow
 
 ### Setup
@@ -191,6 +211,40 @@ public someData = remoteData(async () => {
     return fetch('url').then(d => d.json());
 });
 ```
+
+### Stores
+Each page has a page store (`PatientViewPageStore`, `ResultsViewPageStore`, `StudyViewPageStore`) that loads the data the whole page shares. Give a new feature its own child store instead of adding its state and data loading to the page store. Follow `PatientViewPlotsStore` (the patient view's mRNA tab) and `ImmuneSignatureStore`:
+
+```typescript
+// pages/patientView/myFeature/MyFeatureStore.ts
+// Imported for its type only, so this does not create a runtime import cycle.
+import { PatientViewPageStore } from 'pages/patientView/clinicalInformation/PatientViewPageStore';
+
+export class MyFeatureStore {
+    constructor(private parentStore: PatientViewPageStore) {
+        makeObservable(this);
+    }
+
+    @observable showDetails = false;
+
+    readonly featureData = remoteData({
+        await: () => [this.parentStore.samples],
+        invoke: async () => fetchFeatureData(this.parentStore.samples.result!),
+    });
+}
+
+// PatientViewPageStore
+public readonly myFeatureStore: MyFeatureStore;
+// in its constructor:
+this.myFeatureStore = new MyFeatureStore(this);
+```
+
+- The constructor takes the page store as its only argument. Read shared data from it (`this.parentStore.samples`, `this.parentStore.mutationData`) rather than fetching it again or passing it in piece by piece.
+- Use the page store only as a type, so the import is erased at runtime and doesn't create an import cycle.
+- The child store owns everything that only its feature uses: UI settings, user selections, and the feature's own `remoteData`. Data that several features use stays in the page store.
+- The page store creates its child stores in its constructor and exposes them as `public readonly` fields. Components reach them through the page store (`this.props.store.plotsStore`), not by creating their own.
+- Put the store in the feature's folder, next to its components (`pages/patientView/immuneSignature/ImmuneSignatureStore.ts`). Keep pure data transformations in a `*Utils.ts` file beside it, with unit tests.
+- Some older stores take an input object or a long list of arguments and callbacks (`PlotsTabStore`, `ResultsViewMutationMapperStore`). Don't copy that for new page features.
 
 ### Path Aliases
 - Use configured path aliases from `tsconfig.json`:

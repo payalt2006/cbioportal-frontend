@@ -40,7 +40,7 @@ if [[ "$CIRCLECI" ]] || [[ "$NETLIFY" ]]; then
         BRANCH=$PR_BRANCH
     fi
     if test -f "$SCRIPT_DIR/../env/${BRANCH}.sh"; then
-        cat $SCRIPT_DIR/../env/${BRANCH}.sh
+        cat "$SCRIPT_DIR/../env/${BRANCH}.sh"
     else
         # Send to stderr — this script's stdout is consumed by `eval` in
         # callers like serve_dist.sh, and a warning on stdout gets
@@ -49,11 +49,11 @@ if [[ "$CIRCLECI" ]] || [[ "$NETLIFY" ]]; then
     fi
     echo "export BRANCH_ENV=$BRANCH"
 elif [[ "$BRANCH_ENV" ]]; then
-    cat $SCRIPT_DIR/../env/${BRANCH_ENV}.sh
+    cat "$SCRIPT_DIR/../env/${BRANCH_ENV}.sh"
 
     # override with custom exports if they exist
-    if [[ -f ${SCRIPT_DIR}/../env/custom.sh ]]; then
-        cat ${SCRIPT_DIR}/../env/custom.sh
+    if [[ -f "${SCRIPT_DIR}/../env/custom.sh" ]]; then
+        cat "${SCRIPT_DIR}/../env/custom.sh"
     fi
 else
     echo -e "${RED}No desired BRANCH_ENV variable set${NC}"
